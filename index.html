@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <title>Live Trading Bias</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Space Mono', monospace;
+            background: #000000;
+            color: #ffffff;
+            min-height: 100vh;
+            padding: 1rem;
+            overflow-x: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        /* Live Indicator */
+        .live-indicator {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #0a0a0a;
+            padding: 0.5rem 1rem;
+            border-radius: 50px;
+            border: 1px solid #1a1a1a;
+            z-index: 1000;
+            font-size: 0.75rem;
+        }
+
+        .live-dot {
+            width: 10px;
+            height: 10px;
+            background: #00ff00;
+            border-radius: 50%;
+            animation: blink 1.5s ease infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .live-text {
+            font-size: 0.75rem;
+            letter-spacing: 0.1em;
+            color: #00ff00;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .main-title {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(2rem, 8vw, 4rem);
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.05em;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: clamp(0.75rem, 2vw, 1rem);
+            letter-spacing: 0.2em;
+        }
+
+        .auto-badge {
+            display: inline-block;
+            background: #00ff00;
+            color: #000;
+            padding: 0.4rem 0.8rem;
+            border-radius: 20px;
+            font-size: 0.65rem;
+            margin-top: 0.5rem;
+            letter-spacing: 0.1em;
+            font-weight: 700;
+        }
+
+        /* Symbol Selector */
+        .symbol-selector {
+            display: flex;
+            justify-content: center;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            flex-wrap: wrap;
+        }
+
+        .symbol-btn {
+            background: #0a0a0a;
+            border: 2px solid #1a1a1a;
+            color: #888;
+            padding: 0.6rem 1.2rem;
+            border-radius: 8px;
+            font-family: 'Space Mono', monospace;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            letter-spacing: 0.1em;
+        }
+
+        .symbol-btn.active {
+            background: #00ff00;
+            color: #000;
+            border-color: #00ff00;
+        }
+
+        /* Main Signal */
+        .main-signal {
+            text-align: center;
+            margin-bottom: 2rem;
+            padding: 2rem 1rem;
+            background: #0a0a0a;
+            border-radius: 20px;
+            border: 2px solid #1a1a1a;
+        }
+
+        .signal-label {
+            font-size: 0.875rem;
+            color: #666;
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.3em;
+        }
+
+        .signal-text {
+            font-family: 'Bebas Neue', sans-serif;
+            font-size: clamp(3rem, 12vw, 8rem);
+            line-height: 1;
+            margin: 0.5rem 0;
+            text-shadow: 0 0 40px currentColor;
+            animation: pulse 2s ease infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.9; }
+        }
+
+        .signal-text.bullish { color: #00ff00; }
+        .signal-text.bearish { color: #ff0000; }
+        .signal-text.neutral { color: #ffaa00; }
+
+        .signal-action {
+            font-size: clamp(1rem, 4vw, 2rem);
+            margin-top: 0.5rem;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+        }
+
+        .signal-action.bullish { color: #00ff00; }
+        .signal-action.bearish { color: #ff0000; }
+        .signal-action.neutral { color: #ffaa00; }
+
+        .current-price {
+            font-size: clamp(1rem, 3vw, 1.5rem);
+            margin-top: 1rem;
+            color: #888;
+        }
+
+        .price-value {
+            font-size: clamp(1.5rem, 5vw, 2.5rem);
+            font-weight: 700;
+            color: #fff;
+        }
+
+        .price-change {
+            font-size: clamp(0.875rem, 3vw, 1.2rem);
+            margin-left: 0.5rem;
+        }
+
+        /* Conditions Grid */
+        .conditions-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        @media (min-width: 768px) {
+            .conditions-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        .condition-card {
+            background: #0a0a0a;
+            border: 2px solid #1a1a1a;
+            border-radius: 12px;
+            padding: 1.5rem 1rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .condition-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background: #333;
+        }
+
+        .condition-card.buy::before { background: #00ff00; }
+        .condition-card.sell::before { background: #ff0000; }
+
+        .condition-number {
+            font-size: 0.65rem;
+            color: #666;
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.2em;
+        }
+
+        .condition-name {
+            font-size: clamp(1rem, 3vw, 1.5rem);
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+
+        .condition-status {
+            font-size: clamp(2rem, 6vw, 3rem);
+            font-weight: 700;
+            margin: 0.5rem 0;
+        }
+
+        .condition-status.buy { color: #00ff00; }
+        .condition-status.sell { color: #ff0000; }
+
+        .condition-detail {
+            font-size: 0.75rem;
+            color: #888;
+            margin-top: 0.75rem;
+            line-height: 1.6;
+        }
+
+        .detail-value {
+            color: #fff;
+            font-weight: 700;
+        }
+
+        .update-time {
+            text-align: center;
+            margin-top: 1.5rem;
+            color: #666;
+            font-size: 0.75rem;
+        }
+
+        .status-message {
+            text-align: center;
+            padding: 0.75rem;
+            background: #0a0a0a;
+            border-radius: 8px;
+            margin-bottom: 1.5rem;
+            font-size: 0.75rem;
+            line-height: 1.5;
+        }
+
+        .status-message.success { color: #00ff00; }
+        .status-message.warning { color: #ffaa00; }
+        .status-message.error { color: #ff0000; }
+    </style>
+</head>
+<body>
+    <div class="live-indicator">
+        <div class="live-dot"></div>
+        <div class="live-text" id="liveStatus">LOADING...</div>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1 class="main-title">LIVE AUTO BIAS</h1>
+            <p class="subtitle">REAL-TIME ANALYSIS</p>
+            <div class="auto-badge">AUTO-UPDATES EVERY 5 SEC</div>
+        </div>
+
+        <div class="status-message success" id="statusMessage">
+            Initializing...
+        </div>
+
+        <!-- Symbol Selector -->
+        <div class="symbol-selector">
+            <button class="symbol-btn active" onclick="changeSymbol('SENSEX')">SENSEX</button>
+            <button class="symbol-btn" onclick="changeSymbol('NIFTY')">NIFTY</button>
+            <button class="symbol-btn" onclick="changeSymbol('BANKNIFTY')">BANK NIFTY</button>
+        </div>
+
+        <!-- Main Signal -->
+        <div class="main-signal">
+            <div class="signal-label">CURRENT BIAS</div>
+            <div class="signal-text bullish" id="mainSignal">LOADING</div>
+            <div class="signal-action bullish" id="mainAction">INITIALIZING...</div>
+            <div class="current-price">
+                <span id="symbolName">SENSEX</span>: 
+                <span class="price-value" id="currentPrice">--</span>
+                <span class="price-change" id="priceChange">--</span>
+            </div>
+        </div>
+
+        <!-- Conditions -->
+        <div class="conditions-grid">
+            <div class="condition-card" id="card1">
+                <div class="condition-number">PRIORITY #1</div>
+                <div class="condition-name">VWAP</div>
+                <div class="condition-status" id="vwapStatus">--</div>
+                <div class="condition-detail">
+                    Price: <span class="detail-value" id="priceDisplay1">--</span><br>
+                    VWAP: <span class="detail-value" id="vwapDisplay">--</span>
+                </div>
+            </div>
+
+            <div class="condition-card" id="card2">
+                <div class="condition-number">PRIORITY #2</div>
+                <div class="condition-name">EMA 50/20</div>
+                <div class="condition-status" id="emaStatus">--</div>
+                <div class="condition-detail">
+                    Price: <span class="detail-value" id="priceDisplay2">--</span><br>
+                    Zone: <span class="detail-value" id="emaDisplay">--</span>
+                </div>
+            </div>
+
+            <div class="condition-card" id="card3">
+                <div class="condition-number">PRIORITY #3</div>
+                <div class="condition-name">CPR</div>
+                <div class="condition-status" id="cprStatus">--</div>
+                <div class="condition-detail">
+                    Price: <span class="detail-value" id="priceDisplay3">--</span><br>
+                    CPR: <span class="detail-value" id="cprDisplay">--</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="update-time" id="updateTime">Initializing...</div>
+    </div>
+
+    <script>
+        let currentSymbol = 'SENSEX';
+        let updateInterval;
+        let failCount = 0;
+
+        const symbolMap = {
+            'SENSEX': '^BSESN',
+            'NIFTY': '^NSEI',
+            'BANKNIFTY': '^NSEBANK'
+        };
+
+        function changeSymbol(symbol) {
+            currentSymbol = symbol;
+            
+            document.querySelectorAll('.symbol-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            document.getElementById('symbolName').textContent = symbol;
+            fetchLiveData();
+        }
+
+        async function fetchLiveData() {
+            try {
+                const yahooSymbol = symbolMap[currentSymbol];
+                const proxyUrl = 'https://api.allorigins.win/raw?url=';
+                const apiUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${yahooSymbol}?interval=1m&range=1d`;
+                
+                const response = await fetch(proxyUrl + encodeURIComponent(apiUrl));
+                const data = await response.json();
+                
+                if (data.chart && data.chart.result && data.chart.result[0]) {
+                    const result = data.chart.result[0];
+                    const meta = result.meta;
+                    const indicators = result.indicators.quote[0];
+                    
+                    const currentPrice = meta.regularMarketPrice;
+                    const previousClose = meta.chartPreviousClose;
+                    const change = currentPrice - previousClose;
+                    const changePercent = (change / previousClose) * 100;
+                    
+                    const closes = indicators.close.filter(c => c !== null);
+                    const highs = indicators.high.filter(h => h !== null);
+                    const lows = indicators.low.filter(l => l !== null);
+                    const volumes = indicators.volume.filter(v => v !== null);
+                    
+                    const vwap = calculateVWAP(closes, highs, lows, volumes);
+                    const ema20 = calculateEMA(closes, 20);
+                    const ema50 = calculateEMA(closes, 50);
+                    const cpr = calculateCPR(highs[highs.length - 1], lows[lows.length - 1], closes[closes.length - 1]);
+                    
+                    updateDisplay(currentPrice, vwap, ema20, ema50, cpr, changePercent);
+                    
+                    document.getElementById('liveStatus').textContent = 'LIVE';
+                    const statusEl = document.getElementById('statusMessage');
+                    statusEl.textContent = '✅ Live data connected • Updates every 5 seconds';
+                    statusEl.className = 'status-message success';
+                    failCount = 0;
+                } else {
+                    throw new Error('Invalid data');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                failCount++;
+                
+                if (failCount > 3) {
+                    document.getElementById('liveStatus').textContent = 'DEMO';
+                    const statusEl = document.getElementById('statusMessage');
+                    statusEl.textContent = '⚠️ Using demo data - Live feed unavailable';
+                    statusEl.className = 'status-message warning';
+                }
+                
+                simulateLiveData();
+            }
+        }
+
+        function calculateVWAP(closes, highs, lows, volumes) {
+            let sumPV = 0;
+            let sumV = 0;
+            const startIdx = Math.max(0, closes.length - 100);
+            
+            for (let i = startIdx; i < closes.length; i++) {
+                const tp = (highs[i] + lows[i] + closes[i]) / 3;
+                sumPV += tp * volumes[i];
+                sumV += volumes[i];
+            }
+            
+            return sumV > 0 ? sumPV / sumV : closes[closes.length - 1];
+        }
+
+        function calculateEMA(data, period) {
+            if (data.length < period) return data[data.length - 1];
+            
+            const k = 2 / (period + 1);
+            let ema = data.slice(0, period).reduce((a, b) => a + b, 0) / period;
+            
+            for (let i = period; i < data.length; i++) {
+                ema = data[i] * k + ema * (1 - k);
+            }
+            
+            return ema;
+        }
+
+        function calculateCPR(high, low, close) {
+            return (high + low + close) / 3;
+        }
+
+        function simulateLiveData() {
+            const basePrices = { 'SENSEX': 74258, 'NIFTY': 22485, 'BANKNIFTY': 48125 };
+            const basePrice = basePrices[currentSymbol];
+            const volatility = basePrice * 0.002;
+            
+            const price = basePrice + (Math.random() - 0.5) * volatility;
+            const vwap = price * (0.998 + Math.random() * 0.004);
+            const ema20 = price * (0.995 + Math.random() * 0.005);
+            const ema50 = price * (0.990 + Math.random() * 0.008);
+            const cpr = price * (0.997 + Math.random() * 0.006);
+            const changePercent = (Math.random() - 0.5) * 2;
+            
+            updateDisplay(price, vwap, ema20, ema50, cpr, changePercent);
+        }
+
+        function updateDisplay(price, vwap, ema20, ema50, cpr, changePercent) {
+            const fmt = (val) => val.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+            document.getElementById('currentPrice').textContent = fmt(price);
+            const changeEl = document.getElementById('priceChange');
+            changeEl.textContent = (changePercent >= 0 ? '+' : '') + changePercent.toFixed(2) + '%';
+            changeEl.style.color = changePercent >= 0 ? '#00ff00' : '#ff0000';
+            
+            const emaTop = Math.max(ema50, ema20);
+            const emaBot = Math.min(ema50, ema20);
+            
+            const vwapSig = price > vwap ? 'BUY' : 'SELL';
+            document.getElementById('vwapStatus').textContent = vwapSig;
+            document.getElementById('vwapStatus').className = `condition-status ${vwapSig.toLowerCase()}`;
+            document.getElementById('card1').className = `condition-card ${vwapSig.toLowerCase()}`;
+            document.getElementById('priceDisplay1').textContent = fmt(price);
+            document.getElementById('vwapDisplay').textContent = fmt(vwap);
+            
+            const emaSig = price > emaTop ? 'BUY' : 'SELL';
+            document.getElementById('emaStatus').textContent = emaSig;
+            document.getElementById('emaStatus').className = `condition-status ${emaSig.toLowerCase()}`;
+            document.getElementById('card2').className = `condition-card ${emaSig.toLowerCase()}`;
+            document.getElementById('priceDisplay2').textContent = fmt(price);
+            document.getElementById('emaDisplay').textContent = `${fmt(emaBot)}-${fmt(emaTop)}`;
+            
+            const cprSig = price > cpr ? 'BUY' : 'SELL';
+            document.getElementById('cprStatus').textContent = cprSig;
+            document.getElementById('cprStatus').className = `condition-status ${cprSig.toLowerCase()}`;
+            document.getElementById('card3').className = `condition-card ${cprSig.toLowerCase()}`;
+            document.getElementById('priceDisplay3').textContent = fmt(price);
+            document.getElementById('cprDisplay').textContent = fmt(cpr);
+            
+            let sig, act, cls;
+            
+            if (vwapSig === 'BUY') {
+                if (emaSig === 'BUY' || cprSig === 'BUY') {
+                    sig = 'BUY'; act = 'FOCUS ON CALLS'; cls = 'bullish';
+                } else {
+                    sig = 'WAIT'; act = 'VWAP BULLISH - WAIT'; cls = 'neutral';
+                }
+            } else {
+                if (emaSig === 'SELL' || cprSig === 'SELL') {
+                    sig = 'SELL'; act = 'FOCUS ON PUTS'; cls = 'bearish';
+                } else {
+                    sig = 'WAIT'; act = 'VWAP BEARISH - WAIT'; cls = 'neutral';
+                }
+            }
+            
+            document.getElementById('mainSignal').textContent = sig;
+            document.getElementById('mainSignal').className = `signal-text ${cls}`;
+            document.getElementById('mainAction').textContent = act;
+            document.getElementById('mainAction').className = `signal-action ${cls}`;
+            
+            document.body.style.background = cls === 'bullish' ? 'radial-gradient(circle, #001100, #000)' : 
+                                             cls === 'bearish' ? 'radial-gradient(circle, #110000, #000)' : 
+                                             'radial-gradient(circle, #110a00, #000)';
+            
+            document.getElementById('updateTime').textContent = 'Last updated: ' + new Date().toLocaleTimeString('en-IN');
+        }
+
+        fetchLiveData();
+        updateInterval = setInterval(fetchLiveData, 5000);
+    </script>
+</body>
+</html>
